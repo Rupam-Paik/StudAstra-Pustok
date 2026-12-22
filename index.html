@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Athenaeum 3D — Full-Text Free Study Library</title>
+  <style>
+    :root {
+      --bg-panel: rgba(18, 15, 13, 0.86);
+      --bg-panel-solid: #171310;
+      --border: rgba(218, 180, 120, 0.22);
+      --accent: #e0ad63;
+      --accent-hover: #f3c681;
+      --text: #f3ece1;
+      --text-muted: #b5a898;
+      --radius: 12px;
+      --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-serif: 'Georgia', 'Cambria', 'Times New Roman', serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0b09;
+      color: var(--text);
+      font-family: var(--font-ui);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, #c78b3b, #6f4419);
+      display: grid; place-items: center; font-size: 18px;
+      border: 1px solid rgba(255, 224, 175, 0.35);
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; color: var(--accent-hover); }
+    .brand p { font-size: 11px; color: var(--text-muted); }
+
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    button:hover, .btn:hover {
+      background: rgba(224, 173, 99, 0.16);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    button.active {
+      background: rgba(224, 173, 99, 0.24);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #1a130b;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.primary:hover { background: var(--accent-hover); color: #140f08; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .study-widget { display: flex; align-items: center; gap: 12px; }
+    .timer-display {
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent-hover);
+      min-width: 58px;
+      text-align: center;
+    }
+    .timer-mode { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); }
+
+    .hint-bar {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .hint-bar span strong { color: var(--text); }
+
+    /* Book Hover Tooltip */
+    #book-tooltip {
+      position: fixed; z-index: 20; pointer-events: none;
+      background: rgba(15, 12, 10, 0.94);
+      border: 1px solid var(--accent);
+      border-radius: 9px; padding: 8px 12px; max-width: 260px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55);
+      opacity: 0; transform: translate(-50%, -115%);
+      transition: opacity 0.14s ease;
+    }
+    #book-tooltip.visible { opacity: 1; }
+    #book-tooltip .tt-cat { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); margin-bottom: 2px; }
+    #book-tooltip .tt-title { font-size: 13px; font-weight: 600; line-height: 1.3; }
+    #book-tooltip .tt-author { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(8, 7, 6, 0.74);
+      backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(1060px, 100%);
+      height: min(88vh, 820px);
+      background: var(--bg-panel-solid);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .modal-header h2 { font-size: 16px; color: var(--accent-hover); }
+    .modal-body { flex: 1; overflow-y: auto; padding: 20px; }
+
+    .search-bar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+
+    input[type="text"], textarea, select {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 8px 11px;
+      outline: none;
+    }
+    select option { background: #1e1814; color: #f3ece1; }
+    input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    .search-bar input { flex: 1; min-width: 220px; }
+
+    .category-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pill {
+      font-size: 12px; padding: 5px 11px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+      color: var(--text-muted); cursor: pointer;
+    }
+    .pill.active, .pill:hover {
+      background: rgba(224, 173, 99, 0.2); border-color: var(--accent); color: var(--accent-hover);
+    }
+
+    .book-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 14px;
+    }
+    .book-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .book-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .book-card-top { display: flex; gap: 12px; }
+
+    .book-cover-mini {
+      width: 52px; height: 76px; border-radius: 5px; flex-shrink: 0;
+      display: grid; place-items: center; font-family: var(--font-serif);
+      font-size: 11px; text-align: center; padding: 4px; color: #fff; font-weight: 700;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4); overflow: hidden;
+      background-size: cover; background-position: center;
+    }
+    .book-meta h3 { font-size: 14px; line-height: 1.3; margin-bottom: 4px; }
+    .book-meta p { font-size: 12px; color: var(--text-muted); }
+    .book-tag {
+      display: inline-block; margin-top: 6px; font-size: 10px;
+      padding: 2px 7px; border-radius: 4px;
+      background: rgba(224, 173, 99, 0.14); color: var(--accent);
+    }
+    .book-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Full-Book Built-in E-Reader */
+    .reader-modal { width: min(960px, 100%); height: min(92vh, 880px); }
+    .reader-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .reader-surface {
+      flex: 1;
+      overflow-y: auto;
+      padding: 36px clamp(20px, 6vw, 76px);
+      line-height: 1.82;
+      font-family: var(--font-serif);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .reader-surface.theme-dark { background: #14110f; color: #e9dfd1; }
+    .reader-surface.theme-sepia { background: #f4ead5; color: #2c2219; }
+    .reader-surface.theme-light { background: #fcfaf5; color: #1c1917; }
+
+    .reader-surface h1 { font-size: 1.85em; margin-bottom: 0.25em; line-height: 1.2; }
+    .reader-surface .reader-author {
+      font-style: italic; opacity: 0.78; margin-bottom: 1.5em;
+      padding-bottom: 0.9em; border-bottom: 1px solid currentColor;
+    }
+    .reader-surface p { margin-bottom: 1.12em; text-align: justify; }
+    .reader-surface h3 { margin-top: 1.5em; margin-bottom: 0.6em; font-size: 1.22em; }
+
+    .reader-footer {
+      padding: 10px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .reader-progress-wrap {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 12.5px; color: var(--text-muted);
+    }
+
+    .loading-box {
+      text-align: center;
+      padding: 60px 20px;
+      font-family: var(--font-ui);
+    }
+    .spinner {
+      width: 38px; height: 38px; margin: 0 auto 14px;
+      border: 3px solid rgba(224, 173, 99, 0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Notes Drawer */
+    #notes-drawer {
+      position: fixed; top: 84px; right: 16px; bottom: 72px;
+      width: min(350px, calc(100vw - 32px));
+      z-index: 30; display: none; flex-direction: column; gap: 10px; padding: 16px;
+    }
+    #notes-drawer.open { display: flex; }
+    #notes-textarea { flex: 1; width: 100%; resize: none; line-height: 1.55; }
+    .status-msg { font-size: 12px; color: var(--text-muted); padding: 6px 0; }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+    ::-webkit-scrollbar-thumb { background: rgba(224,173,99,0.3); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(224,173,99,0.55); }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <div id="book-tooltip">
+    <div class="tt-cat" id="tt-cat">Category</div>
+    <div class="tt-title" id="tt-title">Book Title</div>
+    <div class="tt-author" id="tt-author">Author</div>
+  </div>
+
+  <div class="hud">
+    <div class="hud-row">
+      <div class="panel brand">
+        <div class="brand-icon">📚</div>
+        <div>
+          <h1>Athenaeum 3D</h1>
+          <p>Full-Text In-Site E-Reader &amp; 70,000+ Free Books</p>
+        </div>
+      </div>
+
+      <div class="panel toolbar">
+        <button id="btn-cam-overview" class="active">🏛️ Room View</button>
+        <button id="btn-cam-shelf">📖 Bookshelves</button>
+        <button id="btn-cam-desk">🕯️ Study Desk</button>
+        <button id="btn-open-catalog" class="primary">🔍 Browse 70,000+ Free Books</button>
+        <button id="btn-toggle-notes">📝 Study Notes</button>
+        <button id="btn-toggle-audio">🌧️ Rain: Off</button>
+      </div>
+
+      <div class="panel study-widget">
+        <div>
+          <div class="timer-mode" id="timer-mode">Focus Session</div>
+          <div class="timer-display" id="timer-display">25:00</div>
+        </div>
+        <button id="timer-start">▶</button>
+        <button id="timer-reset">↺</button>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <div class="panel hint-bar">
+        <span><strong>Drag</strong> to orbit 3D room</span>
+        <span><strong>Scroll</strong> to zoom</span>
+        <span><strong>Click any 3D book</strong> on the shelves to read the full book inside this site</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Study Notes Drawer -->
+  <aside id="notes-drawer" class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="color:var(--accent-hover);">📝 Study Scratchpad</strong>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-export-notes">⬇ Export</button>
+        <button id="btn-close-notes">✕</button>
+      </div>
+    </div>
+    <textarea id="notes-textarea" placeholder="Take notes while reading full books here... (Auto-saved locally)"></textarea>
+    <div class="status-msg" id="notes-status">Saved locally</div>
+  </aside>
+
+  <!-- Free Books Catalog Modal -->
+  <div id="catalog-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>📚 Free Full-Text Public Domain Library (70,000+ Books)</h2>
+        <button id="btn-close-catalog">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="search-bar">
+          <input type="text" id="catalog-search" placeholder="Search any book or author (e.g., Plato, Physics, Sherlock, Austen, Nietzsche)..." />
+          <button id="btn-search-api" class="primary">Search Library</button>
+          <button id="btn-show-shelf">3D Shelf Classics</button>
+        </div>
+
+        <div class="category-pills" id="category-pills">
+          <span class="pill active" data-topic="featured">3D Shelf Classics</span>
+          <span class="pill" data-topic="philosophy">Philosophy</span>
+          <span class="pill" data-topic="science">Science &amp; Math</span>
+          <span class="pill" data-topic="literature">Classic Literature</span>
+          <span class="pill" data-topic="history">History</span>
+          <span class="pill" data-topic="poetry">Poetry</span>
+          <span class="pill" data-topic="psychology">Psychology</span>
+          <span class="pill" data-topic="fiction">Fiction &amp; Sci-Fi</span>
+        </div>
+
+        <div class="status-msg" id="catalog-status">Click any book to read its complete full text right here.</div>
+        <div class="book-grid" id="book-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Book Paginated E-Reader Modal -->
+  <div id="reader-modal" class="modal-backdrop">
+    <div class="modal reader-modal">
+      <div class="modal-header">
+        <div style="min-width:0; flex:1;">
+          <h2 id="reader-header-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Book Title</h2>
+        </div>
+        <div class="reader-controls">
+          <select id="chapter-select" title="Jump to Chapter" style="max-width: 190px; display:none;"></select>
+          <button id="btn-font-dec">A-</button>
+          <button id="btn-font-inc">A+</button>
+          <button id="btn-theme-dark">Dark</button>
+          <button id="btn-theme-sepia">Sepia</button>
+          <button id="btn-theme-light">Light</button>
+          <button id="btn-close-reader">✕ Close</button>
+        </div>
+      </div>
+
+      <div id="reader-surface" class="reader-surface theme-sepia" style="font-size: 18px;"></div>
+
+      <div class="reader-footer">
+        <div class="reader-progress-wrap">
+          <button id="btn-prev-page">◀ Prev Page</button>
+          <span>Page <strong id="page-num">1</strong> of <strong id="page-total">1</strong> (<span id="read-pct">0%</span>)</span>
+          <button id="btn-next-page">Next Page ▶</button>
+        </div>
+        <div class="reader-progress-wrap">
+          <label for="page-jump-input">Go to page:</label>
+          <input type="text" id="page-jump-input" style="width: 60px; text-align:center; padding:5px;" placeholder="#" />
+          <button id="btn-page-jump">Go</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. CURATED SHELF BOOKS (Full text fetched seamlessly via /api/book)
+    // =========================================================================
+    const SHELF_BOOKS = [
+      { id: 'meditations', title: 'Meditations', author: 'Marcus Aurelius', category: 'Philosophy', color: '#8b2635', gutenbergId: 2680, fallbackText: 'You have power over your mind — not outside events. Realize this, and you will find strength.' },
+      { id: 'republic', title: 'The Republic', author: 'Plato', category: 'Philosophy', color: '#2c4a6e', gutenbergId: 1497, fallbackText: 'Behold! human beings living in an underground den, which has a mouth open towards the light...' },
+      { id: 'principia', title: 'Principia (Laws of Motion)', author: 'Isaac Newton', category: 'Science & Math', color: '#22543d', gutenbergId: 28233, fallbackText: 'LAW I: Every body perseveres in its state of rest, or of uniform motion in a right line...' },
+      { id: 'relativity', title: 'Relativity: The Special & General Theory', author: 'Albert Einstein', category: 'Science & Math', color: '#1b4332', gutenbergId: 5001, fallbackText: 'Events which are simultaneous with reference to the embankment are not simultaneous with respect to the train.' },
+      { id: 'origin', title: 'On the Origin of Species', author: 'Charles Darwin', category: 'Science & Math', color: '#3f5e36', gutenbergId: 1228, fallbackText: 'There is grandeur in this view of life, with its several powers, having been originally breathed into a few forms or into one.' },
+      { id: 'elements', title: 'Elements of Geometry', author: 'Euclid', category: 'Science & Math', color: '#2f4858', gutenbergId: 21076, fallbackText: 'A point is that which has no part. A line is breadthless length.' },
+      { id: 'pride', title: 'Pride and Prejudice', author: 'Jane Austen', category: 'Literature', color: '#7b3e54', gutenbergId: 1342, fallbackText: 'It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.' },
+      { id: 'frankenstein', title: 'Frankenstein', author: 'Mary Shelley', category: 'Literature', color: '#4a304d', gutenbergId: 84, fallbackText: 'It was on a dreary night of November that I beheld the accomplishment of my toils.' },
+      { id: 'sherlock', title: 'Adventures of Sherlock Holmes', author: 'Arthur Conan Doyle', category: 'Literature', color: '#5c3c24', gutenbergId: 1661, fallbackText: 'You see, but you do not observe. The distinction is clear.' },
+      { id: 'odyssey', title: 'The Odyssey', author: 'Homer', category: 'Literature', color: '#9c6644', gutenbergId: 1727, fallbackText: 'Tell me, O Muse, of that ingenious hero who travelled far and wide after he had sacked the famous town of Troy.' },
+      { id: 'artofwar', title: 'The Art of War', author: 'Sun Tzu', category: 'History', color: '#9e2a2b', gutenbergId: 132, fallbackText: 'If you know the enemy and know yourself, you need not fear the result of a hundred battles.' },
+      { id: 'prince', title: 'The Prince', author: 'Niccolò Machiavelli', category: 'History', color: '#6b2d26', gutenbergId: 1232, fallbackText: 'It appears to me more appropriate to follow up the real truth of a matter than the imagination of it.' },
+      { id: 'wealth', title: 'The Wealth of Nations', author: 'Adam Smith', category: 'History', color: '#3d405b', gutenbergId: 3300, fallbackText: 'The greatest improvement in the productive powers of labour seem to have been the effects of the division of labour.' },
+      { id: 'leaves', title: 'Leaves of Grass', author: 'Walt Whitman', category: 'Poetry', color: '#4f772d', gutenbergId: 1322, fallbackText: 'I celebrate myself, and sing myself, and what I assume you shall assume.' },
+      { id: 'raven', title: 'The Raven and Other Poems', author: 'Edgar Allan Poe', category: 'Poetry', color: '#2b2d42', gutenbergId: 17192, fallbackText: 'Once upon a midnight dreary, while I pondered, weak and weary...' },
+      { id: 'walden', title: 'Walden', author: 'Henry David Thoreau', category: 'Philosophy', color: '#588157', gutenbergId: 205, fallbackText: 'I went to the woods because I wished to live deliberately, to front only the essential facts of life.' },
+      { id: 'ethics', title: 'Nicomachean Ethics', author: 'Aristotle', category: 'Philosophy', color: '#7f4f24', gutenbergId: 8438, fallbackText: 'Every art and every inquiry, and similarly every action and pursuit, is thought to aim at some good.' },
+      { id: 'logic', title: 'An Investigation of the Laws of Thought', author: 'George Boole', category: 'Science & Math', color: '#264653', gutenbergId: 15114, fallbackText: 'The design of the following treatise is to investigate the fundamental laws of those operations of the mind by which reasoning is performed.' }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS 3D STUDY ROOM
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0908);
+    scene.fog = new THREE.FogExp2(0x0b0908, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.3, 6.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 2.0;
+    controls.maxDistance = 12.0;
+    controls.target.set(0, 1.8, -0.5);
+
+    let camAnim = null;
+    function moveCameraTo(pos, target) {
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(...pos),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(...target),
+        progress: 0
+      };
+    }
+
+    scene.add(new THREE.AmbientLight(0xffe7c4, 0.35));
+    scene.add(new THREE.HemisphereLight(0x4b628f, 0x3b2414, 0.45));
+
+    const deskLampLight = new THREE.PointLight(0xffb866, 9, 12, 1.6);
+    deskLampLight.position.set(1.25, 2.15, 1.25);
+    deskLampLight.castShadow = true;
+    scene.add(deskLampLight);
+
+    const shelfLightL = new THREE.PointLight(0xffaa55, 6, 10, 1.5);
+    shelfLightL.position.set(-2.2, 3.8, -2.1);
+    scene.add(shelfLightL);
+
+    const shelfLightR = new THREE.PointLight(0xffaa55, 6, 10, 1.5);
+    shelfLightR.position.set(2.2, 3.8, -2.1);
+    scene.add(shelfLightR);
+
+    const moonLight = new THREE.DirectionalLight(0x7ca2e8, 0.9);
+    moonLight.position.set(-6, 5, -2);
+    moonLight.castShadow = true;
+    scene.add(moonLight);
+
+    const darkOakMat = new THREE.MeshStandardMaterial({ color: 0x3a2314, roughness: 0.72, metalness: 0.05 });
+    const lightOakMat = new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.65, metalness: 0.05 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e1a18, roughness: 0.92 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a459, roughness: 0.3, metalness: 0.85 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xf4ead3, roughness: 0.9 });
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), darkOakMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.03, 4.4), new THREE.MeshStandardMaterial({ color: 0x541c24, roughness: 0.95 }));
+    rug.position.set(0, 0.015, 0.8);
+    rug.receiveShadow = true;
+    scene.add(rug);
+
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), wallMat);
+    backWall.position.set(0, 4.5, -3.6);
+    scene.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-6.5, 4.5, 0);
+    scene.add(leftWall);
+
+    const windowGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.2), new THREE.MeshBasicMaterial({ color: 0x3f5e99 }));
+    windowGlow.rotation.y = Math.PI / 2;
+    windowGlow.position.set(-6.45, 3.2, -0.5);
+    scene.add(windowGlow);
+
+    function createBookshelf(xPos, zPos) {
+      const group = new THREE.Group();
+      group.position.set(xPos, 0, zPos);
+      const width = 3.2, height = 4.2, depth = 0.6;
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.06), darkOakMat);
+      back.position.set(0, height / 2, -depth / 2 + 0.03);
+      group.add(back);
+
+      [-width / 2 + 0.06, width / 2 - 0.06].forEach(sideX => {
+        const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, height, depth), lightOakMat);
+        side.position.set(sideX, height / 2, 0);
+        side.castShadow = true;
+        group.add(side);
+      });
+
+      [0.15, 1.0, 1.85, 2.7, 3.55, 4.15].forEach(y => {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.08, depth + 0.04), lightOakMat);
+        plank.position.set(0, y, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        group.add(plank);
+      });
+      scene.add(group);
+    }
+    createBookshelf(-1.8, -3.1);
+    createBookshelf(1.8, -3.1);
+
+    const interactiveBookMeshes = [];
+    const decorativeColors = ['#3c2f2f', '#4b3832', '#6f4e37', '#2f3e46', '#354f52', '#523a28', '#6b4226'];
+
+    function populateShelves() {
+      const shelfConfigs = [{ cx: -1.8, cz: -3.02 }, { cx: 1.8, cz: -3.02 }];
+      const yLevels = [0.19, 1.04, 1.89, 2.74];
+      let featuredIdx = 0;
+
+      shelfConfigs.forEach(cfg => {
+        yLevels.forEach(y => {
+          let cursorX = cfg.cx - 1.38;
+          while (cursorX < cfg.cx + 1.32) {
+            const isFeatured = featuredIdx < SHELF_BOOKS.length && Math.random() > 0.35;
+            const bWidth = isFeatured ? 0.12 : 0.08 + Math.random() * 0.04;
+            const bHeight = isFeatured ? 0.62 : 0.50 + Math.random() * 0.16;
+            const bDepth = 0.36;
+
+            let bookData = null;
+            let bookColor = decorativeColors[Math.floor(Math.random() * decorativeColors.length)];
+            if (isFeatured) {
+              bookData = SHELF_BOOKS[featuredIdx++];
+              bookColor = bookData.color;
+            }
+
+            const mat = new THREE.MeshStandardMaterial({ color: bookColor, roughness: isFeatured ? 0.45 : 0.72 });
+            const bookMesh = new THREE.Mesh(new THREE.BoxGeometry(bWidth, bHeight, bDepth), mat);
+            bookMesh.position.set(cursorX + bWidth / 2, y + bHeight / 2, cfg.cz);
+            bookMesh.castShadow = true;
+
+            if (isFeatured) {
+              const band = new THREE.Mesh(new THREE.BoxGeometry(bWidth + 0.004, 0.035, 0.02), brassMat);
+              band.position.set(0, bHeight * 0.25, bDepth / 2);
+              bookMesh.add(band);
+              bookMesh.userData = { book: bookData, baseZ: cfg.cz, targetZ: cfg.cz };
+              interactiveBookMeshes.push(bookMesh);
+            }
+            scene.add(bookMesh);
+            cursorX += bWidth + 0.015;
+          }
+        });
+      });
+
+      let extraX = -3.1;
+      while (featuredIdx < SHELF_BOOKS.length) {
+        const bookData = SHELF_BOOKS[featuredIdx++];
+        const bookMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.13, 0.62, 0.36),
+          new THREE.MeshStandardMaterial({ color: bookData.color, roughness: 0.45 })
+        );
+        bookMesh.position.set(extraX, 3.59 + 0.31, -3.02);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.134, 0.04, 0.02), brassMat);
+        band.position.set(0, 0.16, 0.18);
+        bookMesh.add(band);
+        bookMesh.userData = { book: bookData, baseZ: -3.02, targetZ: -3.02 };
+        interactiveBookMeshes.push(bookMesh);
+        scene.add(bookMesh);
+        extraX += 0.16;
+      }
+    }
+    populateShelves();
+
+    // Desk
+    const deskGroup = new THREE.Group();
+    deskGroup.position.set(0, 0, 1.3);
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.5), lightOakMat);
+    deskTop.position.set(0, 1.25, 0);
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+
+    [[-1.4, -0.6], [1.4, -0.6], [-1.4, 0.6], [1.4, 0.6]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), darkOakMat);
+      leg.position.set(lx, 0.6, lz);
+      deskGroup.add(leg);
+    });
+
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.06, 20), brassMat);
+    lampBase.position.set(1.15, 1.34, -0.2);
+    deskGroup.add(lampBase);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.65, 12), brassMat);
+    lampStem.position.set(1.15, 1.67, -0.2);
+    deskGroup.add(lampStem);
+    const lampShade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 0.24, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x1e5c3a, roughness: 0.35, side: THREE.DoubleSide })
+    );
+    lampShade.position.set(1.15, 1.98, -0.2);
+    deskGroup.add(lampShade);
+
+    const openBookCover = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.56), new THREE.MeshStandardMaterial({ color: 0x6b2d26 }));
+    openBookCover.position.set(-0.15, 1.325, 0.05);
+    deskGroup.add(openBookCover);
+    const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.52), paperMat);
+    pageL.position.set(-0.35, 1.345, 0.05);
+    pageL.rotation.z = 0.06;
+    deskGroup.add(pageL);
+    const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.52), paperMat);
+    pageR.position.set(0.05, 1.345, 0.05);
+    pageR.rotation.z = -0.06;
+    deskGroup.add(pageR);
+
+    scene.add(deskGroup);
+
+    // Dust Motes
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPositions = new Float32Array(180 * 3);
+    for (let i = 0; i < 180; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * 10;
+      dustPositions[i * 3 + 1] = 0.5 + Math.random() * 4.5;
+      dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 8 - 0.5;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    const dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffdfb0, size: 0.035, transparent: true, opacity: 0.55 }));
+    scene.add(dustPoints);
+
+    // Raycasting
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const tooltip = document.getElementById('book-tooltip');
+    let hoveredMesh = null;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    window.addEventListener('pointermove', (e) => {
+      if (e.target !== renderer.domElement) {
+        tooltip.classList.remove('visible');
+        return;
+      }
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveBookMeshes, false);
+
+      if (hoveredMesh && (!hits.length || hits[0].object !== hoveredMesh)) {
+        hoveredMesh.userData.targetZ = hoveredMesh.userData.baseZ;
+        hoveredMesh = null;
+      }
+      if (hits.length > 0) {
+        hoveredMesh = hits[0].object;
+        hoveredMesh.userData.targetZ = hoveredMesh.userData.baseZ + 0.16;
+        const b = hoveredMesh.userData.book;
+        document.getElementById('tt-cat').textContent = b.category;
+        document.getElementById('tt-title').textContent = b.title;
+        document.getElementById('tt-author').textContent = b.author;
+        tooltip.style.left = `${e.clientX}px`;
+        tooltip.style.top = `${e.clientY}px`;
+        tooltip.classList.add('visible');
+        renderer.domElement.style.cursor = 'pointer';
+      } else {
+        tooltip.classList.remove('visible');
+        renderer.domElement.style.cursor = 'grab';
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist < 6 && hoveredMesh) {
+        openFullBookInReader(hoveredMesh.userData.book);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+      for (const mesh of interactiveBookMeshes) {
+        mesh.position.z += (mesh.userData.targetZ - mesh.position.z) * 0.16;
+      }
+      deskLampLight.intensity = 8.8 + Math.sin(elapsed * 4.5) * 0.25;
+      dustPoints.rotation.y = elapsed * 0.015;
+      if (camAnim) {
+        camAnim.progress = Math.min(1, camAnim.progress + dt * 1.4);
+        const t = 1 - Math.pow(1 - camAnim.progress, 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, t);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, t);
+        if (camAnim.progress >= 1) camAnim = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    const camButtons = ['btn-cam-overview', 'btn-cam-shelf', 'btn-cam-desk'];
+    function setActiveCamBtn(id) {
+      camButtons.forEach(b => document.getElementById(b).classList.toggle('active', b === id));
+    }
+    document.getElementById('btn-cam-overview').onclick = () => { setActiveCamBtn('btn-cam-overview'); moveCameraTo([0, 3.3, 6.8], [0, 1.8, -0.5]); };
+    document.getElementById('btn-cam-shelf').onclick = () => { setActiveCamBtn('btn-cam-shelf'); moveCameraTo([0, 2.3, 0.7], [0, 2.0, -3.0]); };
+    document.getElementById('btn-cam-desk').onclick = () => { setActiveCamBtn('btn-cam-desk'); moveCameraTo([0.2, 2.4, 3.4], [0, 1.35, 1.25]); };
+
+    // =========================================================================
+    // 3. CATALOG SEARCH (GUTENDEX API)
+    // =========================================================================
+    const catalogModal = document.getElementById('catalog-modal');
+    const bookGrid = document.getElementById('book-grid');
+    const catalogStatus = document.getElementById('catalog-status');
+    const searchInput = document.getElementById('catalog-search');
+
+    document.getElementById('btn-open-catalog').onclick = () => { catalogModal.classList.add('open'); renderShelfBooks(); };
+    document.getElementById('btn-close-catalog').onclick = () => catalogModal.classList.remove('open');
+    document.getElementById('btn-show-shelf').onclick = () => { setActivePill('featured'); renderShelfBooks(); };
+
+    function setActivePill(topic) {
+      document.querySelectorAll('.pill').forEach(p => p.classList.toggle('active', p.dataset.topic === topic));
+    }
+
+    document.getElementById('category-pills').addEventListener('click', (e) => {
+      const pill = e.target.closest('.pill');
+      if (!pill) return;
+      const topic = pill.dataset.topic;
+      setActivePill(topic);
+      if (topic === 'featured') renderShelfBooks();
+      else fetchGutendexBooks({ topic });
+    });
+
+    document.getElementById('btn-search-api').onclick = () => {
+      const q = searchInput.value.trim();
+      if (!q) return renderShelfBooks();
+      fetchGutendexBooks({ search: q });
+    };
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-search-api').click();
+    });
+
+    function renderShelfBooks() {
+      catalogStatus.textContent = `Showing ${SHELF_BOOKS.length} featured classics — full text loads directly inside the reader.`;
+      bookGrid.innerHTML = '';
+      SHELF_BOOKS.forEach(book => {
+        const card = document.createElement('div');
+        card.className = 'book-card';
+        card.innerHTML = `
+          <div class="book-card-top">
+            <div class="book-cover-mini" style="background:${book.color};">${escapeHtml(book.title.slice(0, 14))}</div>
+            <div class="book-meta">
+              <h3>${escapeHtml(book.title)}</h3>
+              <p>${escapeHtml(book.author)}</p>
+              <span class="book-tag">${escapeHtml(book.category)}</span>
+            </div>
+          </div>
+          <div class="book-card-actions">
+            <button class="primary read-now-btn">📖 Read Full Book</button>
+          </div>
+        `;
+        card.querySelector('.read-now-btn').onclick = () => {
+          catalogModal.classList.remove('open');
+          openFullBookInReader(book);
+        };
+        bookGrid.appendChild(card);
+      });
+    }
+
+    async function fetchGutendexBooks({ search = '', topic = '' }) {
+      catalogStatus.textContent = 'Searching 70,000+ free books...';
+      bookGrid.innerHTML = '<div class="status-msg">Searching catalog...</div>';
+      const params = new URLSearchParams();
+      if (search) params.set('search', search);
+      if (topic) params.set('topic', topic);
+
+      try {
+        const res = await fetch(`https://gutendex.com/books/?${params.toString()}`);
+        if (!res.ok) throw new Error('API unavailable');
+        const data = await res.json();
+        if (!data.results || data.results.length === 0) {
+          catalogStatus.textContent = 'No books matched that search.';
+          bookGrid.innerHTML = '';
+          return;
+        }
+        catalogStatus.textContent = `Found ${data.count.toLocaleString()} free books. Click any book to read its full text right here:`;
+        bookGrid.innerHTML = '';
+
+        data.results.forEach(item => {
+          const author = item.authors?.[0]?.name || 'Unknown Author';
+          const coverUrl = item.formats['image/jpeg'];
+          const txtUrl = item.formats['text/plain; charset=utf-8'] || item.formats['text/plain; charset=us-ascii'] || item.formats['text/plain'];
+          const card = document.createElement('div');
+          card.className = 'book-card';
+          const coverStyle = coverUrl ? `background-image: url('${coverUrl}'); color: transparent;` : `background: #3d3028;`;
+
+          card.innerHTML = `
+            <div class="book-card-top">
+              <div class="book-cover-mini" style="${coverStyle}">${coverUrl ? '' : escapeHtml(item.title.slice(0, 12))}</div>
+              <div class="book-meta">
+                <h3>${escapeHtml(item.title)}</h3>
+                <p>${escapeHtml(author)}</p>
+                <span class="book-tag">⬇ ${item.download_count.toLocaleString()} reads</span>
+              </div>
+            </div>
+            <div class="book-card-actions">
+              <button class="primary read-now-btn">📖 Read Full Book Here</button>
+            </div>
+          `;
+          card.querySelector('.read-now-btn').onclick = () => {
+            catalogModal.classList.remove('open');
+            openFullBookInReader({
+              title: item.title,
+              author,
+              gutenbergId: item.id,
+              txtUrl
+            });
+          };
+          bookGrid.appendChild(card);
+        });
+      } catch {
+        catalogStatus.textContent = 'Catalog search requires internet. Showing offline shelf classics.';
+        renderShelfBooks();
+      }
+    }
+
+    // =========================================================================
+    // 4. IN-SITE FULL-BOOK FETCHING, CLEANING, PAGINATION & CHAPTER JUMP
+    // =========================================================================
+    const readerModal = document.getElementById('reader-modal');
+    const readerSurface = document.getElementById('reader-surface');
+    const readerHeaderTitle = document.getElementById('reader-header-title');
+    const chapterSelect = document.getElementById('chapter-select');
+    const pageNumEl = document.getElementById('page-num');
+    const pageTotalEl = document.getElementById('page-total');
+    const readPctEl = document.getElementById('read-pct');
+    const btnPrevPage = document.getElementById('btn-prev-page');
+    const btnNextPage = document.getElementById('btn-next-page');
+    const pageJumpInput = document.getElementById('page-jump-input');
+
+    const bookCache = new Map();
+    let currentBookState = { id: null, title: '', author: '', pages: [], chapters: [], pageIndex: 0 };
+    let readerFontSize = 18;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function cleanGutenbergText(raw) {
+      let text = raw.replace(/\r\n/g, '\n');
+      const startMatch = text.match(/\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i);
+      if (startMatch) {
+        text = text.slice(startMatch.index + startMatch[0].length);
+      }
+      const endMatch = text.match(/\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
+      if (endMatch) {
+        text = text.slice(0, endMatch.index);
+      }
+      return text.trim();
+    }
+
+    function paginateBookText(cleanText) {
+      // Split into paragraphs by blank lines
+      const rawParagraphs = cleanText.split(/\n{2,}/).map(p => p.replace(/\n/g, ' ').trim()).filter(Boolean);
+      const WORDS_PER_PAGE = 950;
+      const pages = [];
+      const chapters = [];
+
+      let currentPageParas = [];
+      let currentWordCount = 0;
+
+      const chapterRegex = /^(chapter\s+[ivxlcdm\d]+|book\s+[ivxlcdm\d]+|part\s+[ivxlcdm\d]+|act\s+[ivxlcdm]+|letter\s+[ivxlcdm\d]+|section\s+[ivxlcdm\d]+)/i;
+
+      for (const para of rawParagraphs) {
+        const isHeading = para.length < 90 && chapterRegex.test(para);
+
+        if (isHeading && currentWordCount > 250) {
+          pages.push(currentPageParas);
+          currentPageParas = [];
+          currentWordCount = 0;
+        }
+
+        if (isHeading) {
+          chapters.push({ label: para.slice(0, 48), pageIndex: pages.length });
+        }
+
+        currentPageParas.push({ text: para, isHeading });
+        currentWordCount += para.split(/\s+/).length;
+
+        if (currentWordCount >= WORDS_PER_PAGE) {
+          pages.push(currentPageParas);
+          currentPageParas = [];
+          currentWordCount = 0;
+        }
+      }
+
+      if (currentPageParas.length > 0) pages.push(currentPageParas);
+      if (pages.length === 0) pages.push([{ text: 'No readable text found.', isHeading: false }]);
+      return { pages, chapters };
+    }
+
+    async function fetchFullBookText(gutenbergId, txtUrl) {
+      if (bookCache.has(gutenbergId)) return bookCache.get(gutenbergId);
+
+      // 1. Primary: Our own Vercel Serverless Function (/api/book)
+      try {
+        const params = new URLSearchParams({ id: String(gutenbergId) });
+        if (txtUrl) params.set('url', txtUrl);
+        const res = await fetch(`/api/book?${params.toString()}`);
+        if (res.ok) {
+          const text = await res.text();
+          if (text.length > 200 && !text.trimStart().startsWith('<!DOCTYPE')) {
+            bookCache.set(gutenbergId, text);
+            return text;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Fallback if running locally without Vercel (public CORS relay)
+      const fallbackUrl = txtUrl || `https://www.gutenberg.org/cache/epub/${gutenbergId}/pg${gutenbergId}.txt`;
+      const proxyRes = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(fallbackUrl)}`);
+      if (proxyRes.ok) {
+        const text = await proxyRes.text();
+        if (text.length > 200) {
+          bookCache.set(gutenbergId, text);
+          return text;
+        }
+      }
+
+      throw new Error('Unable to load full text.');
+    }
+
+    async function openFullBookInReader(book) {
+      readerHeaderTitle.textContent = `${book.title} — ${book.author}`;
+      chapterSelect.style.display = 'none';
+      readerModal.classList.add('open');
+      readerSurface.innerHTML = `
+        <div class="loading-box">
+          <div class="spinner"></div>
+          <h3>Loading full book into your study...</h3>
+          <p style="opacity:0.7; margin-top:6px;">${escapeHtml(book.title)} by ${escapeHtml(book.author)}</p>
+        </div>
+      `;
+
+      try {
+        const rawText = await fetchFullBookText(book.gutenbergId, book.txtUrl);
+        const cleaned = cleanGutenbergText(rawText);
+        const { pages, chapters } = paginateBookText(cleaned);
+
+        const savedPage = Number(localStorage.getItem(`athenaeum_bookmark_${book.gutenbergId}`) || 0);
+        currentBookState = {
+          id: book.gutenbergId,
+          title: book.title,
+          author: book.author,
+          pages,
+          chapters,
+          pageIndex: Math.min(Math.max(0, savedPage), pages.length - 1)
+        };
+
+        if (chapters.length > 0) {
+          chapterSelect.innerHTML = '<option value="">Jump to Chapter...</option>' +
+            chapters.map(c => `<option value="${c.pageIndex}">${escapeHtml(c.label)}</option>`).join('');
+          chapterSelect.style.display = 'inline-block';
+        } else {
+          chapterSelect.style.display = 'none';
+        }
+
+        renderReaderPage();
+      } catch (err) {
+        const fallback = book.fallbackText || 'Could not fetch this book right now. Make sure api/book.js is deployed on Vercel and check your internet connection.';
+        currentBookState = {
+          id: book.gutenbergId,
+          title: book.title,
+          author: book.author,
+          pages: [[{ text: fallback, isHeading: false }]],
+          chapters: [],
+          pageIndex: 0
+        };
+        renderReaderPage();
+      }
+    }
+
+    function renderReaderPage() {
+      const { title, author, pages, pageIndex, id } = currentBookState;
+      const total = pages.length;
+      const paras = pages[pageIndex] || [];
+
+      let html = '';
+      if (pageIndex === 0) {
+        html += `<h1>${escapeHtml(title)}</h1><div class="reader-author">by ${escapeHtml(author)} • Complete Public Domain Edition</div>`;
+      }
+      for (const p of paras) {
+        html += p.isHeading ? `<h3>${escapeHtml(p.text)}</h3>` : `<p>${escapeHtml(p.text)}</p>`;
+      }
+
+      readerSurface.innerHTML = html;
+      readerSurface.scrollTop = 0;
+
+      pageNumEl.textContent = pageIndex + 1;
+      pageTotalEl.textContent = total;
+      readPctEl.textContent = `${Math.round(((pageIndex + 1) / total) * 100)}%`;
+      btnPrevPage.disabled = pageIndex <= 0;
+      btnNextPage.disabled = pageIndex >= total - 1;
+
+      localStorage.setItem(`athenaeum_bookmark_${id}`, String(pageIndex));
+    }
+
+    btnPrevPage.onclick = () => {
+      if (currentBookState.pageIndex > 0) {
+        currentBookState.pageIndex--;
+        renderReaderPage();
+      }
+    };
+    btnNextPage.onclick = () => {
+      if (currentBookState.pageIndex < currentBookState.pages.length - 1) {
+        currentBookState.pageIndex++;
+        renderReaderPage();
+      }
+    };
+    chapterSelect.onchange = () => {
+      if (chapterSelect.value !== '') {
+        currentBookState.pageIndex = Number(chapterSelect.value);
+        renderReaderPage();
+      }
+    };
+    document.getElementById('btn-page-jump').onclick = () => {
+      const n = parseInt(pageJumpInput.value, 10);
+      if (!isNaN(n) && n >= 1 && n <= currentBookState.pages.length) {
+        currentBookState.pageIndex = n - 1;
+        renderReaderPage();
+        pageJumpInput.value = '';
+      }
+    };
+
+    document.getElementById('btn-close-reader').onclick = () => readerModal.classList.remove('open');
+    document.getElementById('btn-font-inc').onclick = () => { readerFontSize = Math.min(28, readerFontSize + 2); readerSurface.style.fontSize = `${readerFontSize}px`; };
+    document.getElementById('btn-font-dec').onclick = () => { readerFontSize = Math.max(13, readerFontSize - 2); readerSurface.style.fontSize = `${readerFontSize}px`; };
+    document.getElementById('btn-theme-dark').onclick = () => readerSurface.className = 'reader-surface theme-dark';
+    document.getElementById('btn-theme-sepia').onclick = () => readerSurface.className = 'reader-surface theme-sepia';
+    document.getElementById('btn-theme-light').onclick = () => readerSurface.className = 'reader-surface theme-light';
+
+    // =========================================================================
+    // 5. NOTES, POMODORO & RAIN AUDIO
+    // =========================================================================
+    const notesDrawer = document.getElementById('notes-drawer');
+    const notesTextarea = document.getElementById('notes-textarea');
+    const notesStatus = document.getElementById('notes-status');
+    const NOTES_KEY = 'athenaeum_3d_study_notes_v1';
+    notesTextarea.value = localStorage.getItem(NOTES_KEY) || '';
+    notesTextarea.addEventListener('input', () => {
+      localStorage.setItem(NOTES_KEY, notesTextarea.value);
+      notesStatus.textContent = `Saved locally at ${new Date().toLocaleTimeString()}`;
+    });
+    document.getElementById('btn-toggle-notes').onclick = () => notesDrawer.classList.toggle('open');
+    document.getElementById('btn-close-notes').onclick = () => notesDrawer.classList.remove('open');
+    document.getElementById('btn-export-notes').onclick = () => {
+      const blob = new Blob([notesTextarea.value], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'study-notes.md'; a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    let timerSeconds = 25 * 60, isFocusMode = true, timerInterval = null;
+    const timerDisplay = document.getElementById('timer-display');
+    const timerModeEl = document.getElementById('timer-mode');
+    const timerStartBtn = document.getElementById('timer-start');
+    function updateTimerUI() {
+      timerDisplay.textContent = `${String(Math.floor(timerSeconds / 60)).padStart(2, '0')}:${String(timerSeconds % 60).padStart(2, '0')}`;
+    }
+    timerStartBtn.onclick = () => {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; timerStartBtn.textContent = '▶'; }
+      else {
+        timerStartBtn.textContent = '⏸';
+        timerInterval = setInterval(() => {
+          timerSeconds--;
+          if (timerSeconds <= 0) {
+            isFocusMode = !isFocusMode;
+            timerSeconds = (isFocusMode ? 25 : 5) * 60;
+            timerModeEl.textContent = isFocusMode ? 'Focus Session' : 'Break Time';
+          }
+          updateTimerUI();
+        }, 1000);
+      }
+    };
+    document.getElementById('timer-reset').onclick = () => {
+      clearInterval(timerInterval); timerInterval = null; timerStartBtn.textContent = '▶';
+      isFocusMode = true; timerSeconds = 25 * 60; timerModeEl.textContent = 'Focus Session'; updateTimerUI();
+    };
+
+    let audioCtx = null, rainNode = null, isRainOn = false;
+    const rainBtn = document.getElementById('btn-toggle-audio');
+    rainBtn.onclick = () => {
+      if (!isRainOn) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < data.length; i++) {
+          data[i] = ((lastOut + 0.02 * (Math.random() * 2 - 1)) / 1.02) * 0.8;
+          lastOut = data[i];
+        }
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer; source.loop = true;
+        const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 650;
+        const gain = audioCtx.createGain(); gain.gain.value = 0.25;
+        source.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        source.start(); rainNode = source; isRainOn = true;
+        rainBtn.textContent = '🌧️ Rain: On'; rainBtn.classList.add('active');
+      } else {
+        if (rainNode) rainNode.stop();
+        rainNode = null; isRainOn = false;
+        rainBtn.textContent = '🌧️ Rain: Off'; rainBtn.classList.remove('active');
+      }
+    };
+  </script>
+</body>
+</html>
